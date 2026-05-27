@@ -1,0 +1,10 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: gitserver-db
+  namespace: reymota-pg-cluster
+spec:
+  name: gitserver
+  owner: creylopez
+  cluster:
+    name: postgres-cluster

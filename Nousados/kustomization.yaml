@@ -1,0 +1,12 @@
+secretGenerator:
+- name: sqlforgejo-pass
+  namespace: gitserver
+  literals:
+  - password=Dsa-0213
+  - db_user=root
+  - db_passwd=Dsa-0213
+resources:
+  - reg-secret.yaml
+  - env-prod-db-configmap.yaml
+  - 010-deployment.yaml
+  - 030-network.yaml

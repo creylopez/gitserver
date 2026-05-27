@@ -1,0 +1,15 @@
+---
+###################################################
+# Persistence Volume Claim
+###################################################
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: forgejo-pvc
+  namespace: gitserver
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

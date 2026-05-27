@@ -1,0 +1,19 @@
+###############################
+# Service
+###############################
+---
+kind: Service
+apiVersion: v1
+metadata:
+  name: forgejo
+  namespace: gitserver
+spec:
+  selector:
+    app: forgejo
+  type: NodePort
+  ports:
+  - name: forgejo-http
+    nodePort: 30795
+    port: 3000
+  - name: forgejo-ssh
+    port: 22
