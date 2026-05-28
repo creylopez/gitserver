@@ -5,8 +5,10 @@ set -euo pipefail
 # Uses `forgejo dump` inside the running pod to create a complete backup
 # including database, repos, config, attachments, and LFS data.
 
-NAMESPACE="forgejo-repo"
+#NAMESPACE="forgejo-repo"
+NAMESPACE="gitserver"
 BACKUP_DIR="${BACKUP_DIR:-/tmp/forgejo-backups}"
+NAS_DIR="${NAS_DIR:-/mnt/LaCie/Forgejo}"
 RETENTION_DAYS="${RETENTION_DAYS:-30}"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP_FILE="forgejo-backup-${TIMESTAMP}.zip"
@@ -102,15 +104,38 @@ run_backup() {
     kubectl exec -n "$NAMESPACE" "$pod" -- rm -f "/tmp/${BACKUP_FILE}"
 }
 
-# --- Prune old backups ---
+# --- Prune old backups by filename date ---
+prune_dir() {
+    local dir="$1"
+    local cutoff
+    cutoff="$(date -d "${RETENTION_DAYS} days ago" +%s)"
+
+    info "Pruning $dir (retention: ${RETENTION_DAYS} days)..."
+    for f in "$dir"/forgejo-backup-*.zip; do
+        [[ -f "$f" ]] || continue
+        local name filedate
+        name="$(basename "$f")"
+        filedate="${name#forgejo-backup-}"
+        filedate="${filedate:0:8}"
+        if [[ ! "$filedate" =~ ^[0-9]{8}$ ]]; then
+            warn "Skipping unrecognised filename: $name"
+            continue
+        fi
+        if [[ "$(date -d "$filedate" +%s)" -lt "$cutoff" ]]; then
+            rm -v "$f"
+        fi
+    done
+}
+
 prune_old_backups() {
     if [[ $RETENTION_DAYS -le 0 ]]; then
         return
     fi
 
-    info "Pruning backups older than ${RETENTION_DAYS} days..."
-    find "$BACKUP_DIR" -name 'forgejo-backup-*.zip' -type f -mtime "+${RETENTION_DAYS}" \
-        -exec rm -v {} \;
+    prune_dir "$BACKUP_DIR"
+    if [[ -d "$NAS_DIR" ]]; then
+        prune_dir "$NAS_DIR"
+    fi
 }
 
 # --- Main ---
@@ -120,6 +145,7 @@ main() {
     echo " Namespace:  $NAMESPACE"
     echo " Timestamp:  $TIMESTAMP"
     echo " Backup dir: $BACKUP_DIR"
+    echo " NAS dir:    $NAS_DIR"
     echo " Retention:  ${RETENTION_DAYS} days"
     echo "============================================"
     echo
@@ -144,9 +170,28 @@ main() {
     echo
     info "Backup complete: ${BACKUP_DIR}/${BACKUP_FILE}"
 
+    # Copy to NAS
+    if [[ -d "$NAS_DIR" ]]; then
+        cp "${BACKUP_DIR}/${BACKUP_FILE}" "$NAS_DIR/"
+        info "Copied to NAS: ${NAS_DIR}/${BACKUP_FILE}"
+    else
+        warn "NAS directory $NAS_DIR not found — skipping NAS copy"
+    fi
+
     local size
     size="$(du -h "${BACKUP_DIR}/${BACKUP_FILE}" | cut -f1)"
     info "Backup size: $size"
+
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    sudo -u creylopez python3 "$script_dir/send-backup-email.py" \
+        "celestino.rey@gmail.com" \
+        "Copia de Gitserver - $TIMESTAMP" \
+        "Backup completed successfully.
+Host: $(hostname)
+File: ${BACKUP_FILE}
+Size: $size
+Local: ${BACKUP_DIR}/${BACKUP_FILE}
+NAS:   ${NAS_DIR}/${BACKUP_FILE}"
 }
 
 main "$@"
